@@ -586,7 +586,7 @@ function renderResumo(){
  const sR=rec==null?null:rec>=PC+PA?['ok','cobre consumo e aportes planejados']:['bad','não cobre o plano ('+brl(PC+PA)+')'];
  kg.append(
   rkpi('Renda '+per,rec==null?'—':brl(rec),rec==null?'Só há previsão para 2027':'Receita líquida prevista',rec?(cR+aR)/rec:0,'var(--ac)',dRec,false,sR),
-  rkpi('Consumo '+per,brl(cR),'Planejado '+brl(planCs(mref)),pS(uC),uC>1?'var(--bad)':uC>.85?'var(--warn)':'var(--ok)',dCon,uC>1.0001,sC),
+  rkpi('Consumo '+per,brl(cR),'Planejado '+brl(planCs(mref))+(planCs(mref)?(cR>planCs(mref)+.005?' · estourou '+brl(cR-planCs(mref)):' · '+(rAnual?'restam ':'sobram ')+brl(planCs(mref)-cR)):''),pS(uC),uC>1?'var(--bad)':uC>.85?'var(--warn)':'var(--ok)',dCon,uC>1.0001,sC),
   rkpi('Aportes '+per,brl(aR),'Meta '+brl(planAs(mref)),pS(aR/(planAs(mref)||1)),aR>=planAs(mref)-.005?'var(--ok)':'var(--ac)',dApo,false,sA),
   rkpi('Sobra '+per,sob==null?'—':brl(sob),'Renda − consumo − aportes',rec&&sob!=null?sob/rec:0,sob!=null&&sob<0?'var(--bad)':'var(--ok)',dSob,sob!=null&&sob<0,sS));
  {const C={r:'#2f6fed',g:'#8e44ad',i:'#0fa3a3',c:'#c98a00'};[...kg.children].forEach((x,i)=>{x.classList.add('dom');x.style.setProperty('--dc',C['rgir'[i]])})}
@@ -627,6 +627,20 @@ function tab(t){
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('prev').onclick=()=>{view--;render()};$('next').onclick=()=>{view++;render()};
+// escolher mês/ano: toque no nome do mês
+{const mb=$('mlabel');mb.style.cursor='pointer';mb.tabIndex=0;mb.setAttribute('role','button');mb.setAttribute('aria-label','Escolher mês');
+ const abre=()=>{let Y=Math.floor(view/12);
+  const desenha=()=>{const w=el('div');w.style.cssText='display:flex;align-items:center;justify-content:center;gap:18px;margin:2px 0 12px';
+   const pv=el('button',null,'‹'),nx=el('button',null,'›'),yt=el('b',null,String(Y));[pv,nx].forEach(x=>{x.type='button';x.style.cssText='padding:6px 16px;font-size:20px'});yt.style.cssText='font-size:18px;min-width:60px;text-align:center';
+   pv.onclick=()=>{Y--;desenha()};nx.onclick=()=>{Y++;desenha()};w.append(pv,yt,nx);
+   const g=el('div');g.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:8px';
+   MESES.forEach((m,i)=>{const v=Y*12+i,b=el('button',null,m.slice(0,3));b.type='button';b.style.cssText='padding:14px 4px;font-size:15px;position:relative';
+    if(v===view){b.style.outline='2px solid var(--ac)';b.style.fontWeight='800'}
+    if(doMes(v).length){const d=el('span');d.style.cssText='position:absolute;top:6px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--ac)';b.append(d)}
+    b.onclick=()=>{view=v;$('sheet').close();render()};g.append(b)});
+   $('sbody').replaceChildren(w,g,nota('O ponto marca os meses com lançamentos.'))};
+  $('stitle').textContent='Escolher mês';desenha();$('sheet').showModal();$('sheet').scrollTop=0};
+ mb.onclick=abre;mb.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}}
 
 function reset(){
  editing=null;armed=false;['valor','desc','parc','cat','destino'].forEach(i=>$(i).value='');
@@ -1735,7 +1749,7 @@ addEventListener('touchmove',e=>{if(y0==null)return;d=e.touches[0].clientY-y0;if
 addEventListener('touchend',()=>{if(y0==null)return;const ok=d*.45>=LIM*.8;y0=null;if(ok)run();else{p.style.transition='transform .2s,opacity .2s';p.style.transform='translateY(-60px)';p.style.opacity=0}});
 })();
 </script>
-<script id="verjs">(()=>{const V="2026.12.07-K";const e=document.getElementById("vers");if(e)e.textContent="Versão "+V+" · "+(window.MG?"GitHub (celular/PC)":"Cloud (Claude)")})();</script>
+<script id="verjs">(()=>{const V="2026.12.08-M";const e=document.getElementById("vers");if(e)e.textContent="Versão "+V+" · "+(window.MG?"GitHub (celular/PC)":"Cloud (Claude)")})();</script>
 <script id="corjs">(()=>{const C={r:'#2f6fed',g:'#8e44ad',i:'#0fa3a3',c:'#c98a00',a:'#d6336c'};
 const R=[['#form','g'],['#qk','g'],['#imp','c'],['#s-cal > .card','c'],['#lemb','c'],['#ibody .kpis > *','i'],['#ibody > .card','i'],['#ibody > div > .card','i'],['#s-inv > details.card','i'],
 ['#metasbtn','r'],['#ravisos > *','a'],['#rcal .card','c'],['#rext .card','g'],['#cats-card','g'],['#contas-card','c'],['#rextra .card','c'],['#s-ia .card','r']];

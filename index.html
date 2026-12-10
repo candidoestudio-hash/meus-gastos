@@ -352,7 +352,8 @@ html,body{touch-action:manipulation;overflow-x:clip;-webkit-text-size-adjust:100
   try{
    while(fila.length){const lote=fila.slice(0,25);await http(c,{ops:lote});lote.forEach(o=>{const k=fila.indexOf(o);if(k>=0)fila.splice(k,1)});salva();marca('pendente')}
    const r=await http(c);
-   COLS.forEach(col=>{const novo={};(r[col]||[]).forEach(d=>{const id=d.id;delete d.id;novo[id]=d});data[col]=novo});
+   const MM={Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'},nid=x=>{const m=/^\w{3} (\w{3}) \d{2} (\d{4})/.exec(String(x));return m&&MM[m[1]]?m[2]+'-'+MM[m[1]]:String(x)};
+   COLS.forEach(col=>{const novo={};(r[col]||[]).forEach(d=>{const id=col==='lancamentos'?d.id:nid(d.id);delete d.id;novo[id]=d});data[col]=novo});
    fila.forEach(o=>aplicaLocal(o));   // reaplica o que ainda não subiu
    salva();COLS.forEach(emite);ultimo=new Date();marca('ok');
   }catch(e){marca('erro',e.message==='Failed to fetch'?'Sem conexão com o servidor. Os lançamentos ficam salvos no aparelho e sobem depois.':e.message)}
@@ -417,6 +418,7 @@ const GRUPOS=[
 const APORTE=['Investimento curto prazo','Investimento aposentadoria','Caixinha de viagens','Caixinha de desejos'];
 const CONTAS=['Conta Corrente','Credito Inter','Credito MP','Credito Itau','Credito XP'];
 const DESTINOS=['Previdencia Privada','CX Caixinha aposentadoria','CX Reserva emergencia','Capital de giro (CC MP)','CX Desejos (Banjo + Switch)','CX Férias','Investimento curto prazo','Bitcoin (mercado Pago)','Ações Itau Eletrobras','BTHF11','RELG11','RZAT11','SNFF11','VINO11','RAIZ4','BBDC4','INBR32','ITSA3','ITSA4','Carro (caixinha)'];
+const DESTINOS_BASE=DESTINOS.slice();
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const $=id=>document.getElementById(id);
 const NF=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}),brl=v=>NF.format(v);
@@ -877,7 +879,44 @@ function fatPeriodo(n,dm){const V=VENC[n],F=FECH[n];if(!F)return'';const cm=V>F?
 const BASE_CAT={};GRUPOS.flatMap(g=>g[1]).forEach(([n,o])=>{if(o!=null)BASE_CAT[n]=o});
 const GRUPOS_BASE=JSON.parse(JSON.stringify(GRUPOS)), APORTE_BASE=APORTE.slice();
 const catsCustom=()=>{try{return JSON.parse(((pagas&&pagas.categorias)||{}).j||'[]')}catch(e){return []}};
+const caixasCustom=()=>{try{return JSON.parse(((pagas&&pagas.caixinhas)||{}).j||'[]')}catch(e){return[]}};
+function aplicaCaixas(){
+ const L=caixasCustom(),oc=new Set(L.filter(x=>x.h).map(x=>x.n)),ant=[$('destino'),$('ativo')].map(x=>x&&x.value);
+ DESTINOS.length=0;DESTINOS_BASE.filter(n=>!oc.has(n)).forEach(n=>DESTINOS.push(n));
+ L.forEach(x=>{if(x.cl)CLASSE[x.n]=[x.cl,x.ob||'Crescimento'];if(!x.h&&x.cl&&!DESTINOS.includes(x.n))DESTINOS.push(x.n)});
+ [['destino',ant[0]],['ativo',ant[1]]].forEach(([id,v])=>{const sl=$(id);if(!sl)return;sl.replaceChildren();opts(sl,DESTINOS,'Escolha…');if(v&&DESTINOS.includes(v))sl.value=v})}
+async function salvaCaixas(lista,volta,msg){
+ try{const doc={j:JSON.stringify(lista)};await fcol.doc('caixinhas').set(doc);pagas.caixinhas=doc;aplicaCaixas();render();if(volta)volta()}catch(e){if(msg)msg.textContent='Não consegui salvar agora.'}}
+function abrirCaixas(){
+ const f=el('div'),msg=el('div','sub'),L=caixasCustom();
+ f.append(nota('Caixinhas e investimentos aparecem nas listas de destino do aporte e de saldo de fechamento. Apagar tira da lista para novos lançamentos; os saldos já lançados continuam no histórico.'));
+ const nb=el('button',null,'＋ Nova caixinha');nb.type='button';nb.style.cssText='width:100%;margin-bottom:6px';nb.onclick=()=>novaCaixa();f.append(nb);
+ {const FECH=[['CX Caixinha aposentadoria',16970.69],['CX Reserva emergencia',32787.96],['CX Desejos (Banjo + Switch)',10000],['CX Férias',627],['Carro (caixinha)',1553]];
+  const k='2026-12',at=(pos[k]||{}).ativos||{},c=card('Fechamento de dezembro/2026',tabela(['Caixinha','Saldo'],FECH.map(([n,v])=>[n,brl(v)])),nota('Soma: '+brl(soma(FECH.map(x=>x[1])))+'. Dezembro/2026 é o saldo inicial de 2027. Ao carregar, só estas 5 caixinhas são gravadas; os outros ativos ficam como estão.'));
+  const ja=FECH.every(([n,v])=>at[n]&&Math.abs(at[n].final-v)<.005),b=el('button',ja?null:'pri',ja?'✓ Já carregado em dez/2026':'Carregar como saldo de dez/2026');b.type='button';b.disabled=ja||!pcol;b.style.cssText='width:100%;margin-top:10px;min-height:46px';
+  b.onclick=async()=>{b.disabled=true;try{const old=pos[k]||{},novo={...(old.ativos||{})};FECH.forEach(([n,v])=>novo[n]={final:v,resgate:0,proventos:0,transf:0});await pcol.doc(k).set({teste:!!old.teste,ativos:novo});b.textContent='✓ Carregado em dez/2026'}catch(e){b.disabled=false;msg.textContent='Não consegui salvar agora.'}};
+  c.append(b);f.append(c)}
+ const linha=(n,custom,oculta)=>{const r=el('div','row'),t=el('button',null,custom?'Apagar':oculta?'Mostrar':'Ocultar');t.type='button';t.style.minHeight='36px';
+  if(custom)t.className='neg';
+  t.onclick=()=>{if(custom){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='Toque de novo';return}salvaCaixas(L.filter(x=>x.n!==n),()=>abrirCaixas(),msg)}
+   else{const nl=L.filter(x=>x.n!==n);if(!oculta)nl.push({n,h:true});salvaCaixas(nl,()=>abrirCaixas(),msg)}};
+  r.append(el('span',null,n+(CLASSE[n]?' · '+CLASSE[n][0]:'')),t);f.append(r)};
+ DESTINOS_BASE.forEach(n=>{const h=L.find(x=>x.n===n&&x.h);linha(n,false,!!h)});
+ L.filter(x=>x.cl&&!DESTINOS_BASE.includes(x.n)).forEach(x=>linha(x.n,true,false));
+ f.append(msg);
+ $('stitle').textContent='Caixinhas e investimentos';$('sbody').replaceChildren(f);if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0}
+function novaCaixa(){
+ const f=el('div'),msg=el('div','sub'),ib=(t,ph)=>{const l=el('label',null,t),i=el('input');i.autocomplete='off';if(ph)i.placeholder=ph;f.append(l,i);return i};
+ const nome=ib('Nome','Ex.: CX Viagem 2027');
+ const cl=el('select'),l1=el('label',null,'Classe');['CDI','Misto','Ações','FIIS','BTC','Outros'].forEach(x=>cl.append(new Option(x)));f.append(l1,cl);
+ const ob=ib('Objetivo (opcional)','Ex.: Viagens');
+ const sv=el('button','pri','Criar caixinha'),vb=el('button',null,'Voltar');sv.type=vb.type='button';sv.style.marginTop='14px';vb.style.cssText='width:100%;margin-top:8px';vb.onclick=abrirCaixas;
+ sv.onclick=()=>{const n=nome.value.trim();if(!n){msg.textContent='Dê um nome.';return}
+  if(DESTINOS.includes(n)||CLASSE[n]){msg.textContent='Já existe uma caixinha com esse nome.';return}
+  salvaCaixas([...caixasCustom().filter(x=>x.n!==n),{n,cl:cl.value,ob:ob.value.trim()||'Crescimento'}],abrirCaixas,msg)};
+ f.append(sv,vb,msg);$('stitle').textContent='Nova caixinha';$('sbody').replaceChildren(f);if(!$('sheet').open)$('sheet').showModal()}
 function aplicaCats(){
+ try{aplicaCaixas()}catch(e){console.error(e)}
  GRUPOS.length=0;JSON.parse(JSON.stringify(GRUPOS_BASE)).forEach(g=>GRUPOS.push(g));APORTE.length=0;APORTE_BASE.forEach(n=>APORTE.push(n));
  Object.keys(BASE_CAT).forEach(k=>delete BASE_CAT[k]);
  catsCustom().forEach(c=>{
@@ -1898,7 +1937,7 @@ $('wipeall').onclick=async()=>{
  warm2=false;b.disabled=true;
  try{for(const i of items)await col.doc(i.id).delete();
   for(const k of Object.keys(pos))await pcol.doc(k).delete();
-  for(const k of Object.keys(pagas))if(!['metas','categorias','receitasx','saldos','sync-info'].includes(k))await fcol.doc(k).delete();
+  for(const k of Object.keys(pagas))if(!['metas','categorias','receitasx','saldos','caixinhas','sync-info'].includes(k))await fcol.doc(k).delete();
   wm.textContent='Tudo zerado.'}catch(err){wm.textContent='Falhou no meio; toque de novo para continuar.'}
  b.textContent='Zerar lançamentos e saldos';b.disabled=false;
 };
@@ -1970,6 +2009,7 @@ function hubMetas(){
  item('📈','Aportes','Meta do mês: '+brl(planA(v))+' · por tipo de investimento','apo');
  item('💰','Receita',receita(v)==null?'Sem previsão neste mês':'Prevista: '+brl(receita(v)),'rec');
  item('🛟','Reserva de emergência','Custo essencial '+brl(essencial(v))+' · meta de '+metaRes(v)+' meses','res');
+ item('🏦','Caixinhas e investimentos','Criar ou apagar para novos lançamentos ('+caixasCustom().filter(x=>x.cl).length+' criadas)','cx');
  item('🏷️','Categorias','Criar, ocultar ou mostrar ('+catsCustom().length+' criadas)','cat');
  const rest=el('button','neg','Voltar tudo ao padrão');rest.type='button';rest.style.cssText='width:100%;margin-top:14px';let w=false;
  rest.onclick=async()=>{if(!w){w=true;rest.textContent='Toque de novo para restaurar os valores originais';return}try{await fcol.doc('metas').delete();$('sheet').close()}catch(e){msg.textContent='Não consegui restaurar agora.'}};
@@ -1977,6 +2017,7 @@ function hubMetas(){
 }
 function abrirMetas(sec){
  if(!sec)return hubMetas();
+ if(sec==='cx')return abrirCaixas();
  const v=view,ano=Math.floor(v/12),mn=MESES[v%12],campos=[],form=el('div');
  const fmt=n=>n==null?'':Number(n).toFixed(2).replace('.',',');
  const campo=(k,rot)=>{const at=valKey(k,v),l=el('label',null,rot),i=el('input');i.inputMode='decimal';i.value=fmt(at);i.dataset.k=k;i.dataset.o=at==null?'':String(at);i.autocomplete='off';form.append(l,i);campos.push([i,rot])};
@@ -2181,7 +2222,7 @@ addEventListener('touchmove',e=>{if(y0==null)return;d=e.touches[0].clientY-y0;if
 addEventListener('touchend',()=>{if(y0==null)return;const ok=d*.45>=LIM*.8;y0=null;if(ok)run();else{p.style.transition='transform .2s,opacity .2s';p.style.transform='translateY(-60px)';p.style.opacity=0}});
 })();
 </script>
-<script id="verjs">(()=>{const V="2026.12.09-AV";const e=document.getElementById("vers");if(e)e.textContent="Versão "+V+" · "+(window.MG?"GitHub (celular/PC)":"Cloud (Claude)")})();</script>
+<script id="verjs">(()=>{const V="2026.12.10-AX";const e=document.getElementById("vers");if(e)e.textContent="Versão "+V+" · "+(window.MG?"GitHub (celular/PC)":"Cloud (Claude)")})();</script>
 <script id="corjs">(()=>{const C={r:'#2f6fed',g:'#8e44ad',i:'#0fa3a3',c:'#c98a00',a:'#d6336c'};
 const R=[['#form','g'],['#qk','g'],['#imp','c'],['#s-cal > .card','c'],['#lemb','c'],['#ibody .kpis > *','i'],['#ibody > .card','i'],['#ibody > div > .card','i'],['#s-inv > details.card','i'],
 ['#ravisos > *','a'],['#rcal .card','c'],['#rext .card','g'],['#cats-card','g'],['#contas-card','c'],['#rextra .card','c'],['#s-ia .card','r']];
